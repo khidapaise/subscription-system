@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>Subscription Drive System</title>
+<script src="https://accounts.google.com/gsi/client" async defer></script>
+
+<style>
+*{box-sizing:border-box;font-family:Segoe UI;}
+body{
+margin:0;
+background:linear-gradient(135deg,#1e3c72,#2a5298);
+min-height:100vh;
+display:flex;
+justify-content:center;
+align-items:center;
+color:white;
+}
+.container{
+width:95%;
+max-width:1200px;
+background:rgba(255,255,255,0.1);
+backdrop-filter:blur(20px);
+border-radius:20px;
+padding:20px;
+box-shadow:0 8px 32px rgba(0,0,0,0.4);
+}
+h1{text-align:center;margin-bottom:20px;}
+input,select,button{
+padding:10px;
+border:none;
+border-radius:10px;
+margin:5px 0;
+}
+input,select{
+width:100%;
+}
+button{
+background:#00c6ff;
+color:white;
+cursor:pointer;
+}
+button:hover{opacity:0.8;}
+.grid{
+display:grid;
+grid-template-columns:repeat(auto-fit,minmax(200px,1fr));
+gap:10px;
+}
+table{
+width:100%;
+margin-top:20px;
+border-collapse:collapse;
+}
+th,td{
+padding:10px;
+background:rgba(255,255,255,0.1);
+}
+th{background:rgba(0,0,0,0.3);}
+.status{
+text-align:right;
+font-size:14px;
+}
+</style>
+</head>
+
+<body>
+<div class="container">
+<h1>Subscription Drive Database</h1>
+<div class="status" id="status">Not Connected</div>
+
+<div id="loginDiv"></div>
+
+<div class="grid">
+<input type="text" id="name" placeholder="Customer Name">
+<select id="service">
+<option>Netflix+Prime</option>
+<option>Netflix+Hoichoi</option>
+<option>Netflix+Chorki</option>
+<option>Netflix+HBO Max</option>
+<option value="custom">Custom Service</option>
+</select>
+<input type="text" id="customService" placeholder="Write Custom Service" style="display:none;">
+<input type="text" id="profile" placeholder="Profile">
+<input type="text" id="pin" placeholder="PIN">
+<input type="text" id="email" placeholder="Account Email">
+<input type="date" id="expiry">
+<input type="number" id="price" placeholder="Price">
+</div>
+
+<button onclick="addCustomer()">Save Customer</button>
+
+<input type="text" id="search" placeholder="Search..." onkeyup="renderTable()">
+
+<table>
+<thead>
+<tr>
+<th>Name</th>
+<th>Service</th>
+<th>Profile</th>
+<th>PIN</th>
+<th>Email</th>
+<th>Expiry</th>
+<th>Price</th>
+<th>Action</th>
+</tr>
+</thead>
+<tbody id="tableBody"></tbody>
+</table>
+
+</div>
+
+<script>
+
+const CLIENT_ID = "YOUR_CLIENT_ID_HERE";
+let accessToken="";
+let fileId=null;
+let customers=[];
+
+document.getElementById("service").addEventListener("change",function(){
+document.getElementById("customService").style.display=
+this.value==="custom"?"block":"none";
+});
+
+function handleCredentialResponse(response){
+accessToken=response.credential;
+document.getElementById("status").innerText="Connected";
+initDrive();
+}
+
+window.onload=function(){
+google.accounts.id.initialize({
+client_id: CLIENT_ID,
+callback: handleCredentialResponse,
+scope:"https://www.googleapis.com/auth/drive.file"
+});
+google.accounts.id.renderButton(
+document.getElementById("loginDiv"),
+{ theme:"outline", size:"large" }
+);
+}
+
+async function initDrive(){
+await findOrCreateFile();
+await loadData();
+}
+
+async function findOrCreateFile(){
+let res=await fetch(
+"https://www.googleapis.com/drive/v3/files?q=name='subscription_data.json'",
+{
+headers:{Authorization:"Bearer "+accessToken}
+});
+let data=await res.json();
+if(data.files && data.files.length>0){
+fileId=data.files[0].id;
+}else{
+let file=await fetch(
+"https://www.googleapis.com/upload/drive/v3/files?uploadType=media",
+{
+method:"POST",
+headers:{
+Authorization:"Bearer "+accessToken,
+"Content-Type":"application/json"
+},
+body:JSON.stringify([])
+});
+let newFile=await file.json();
+fileId=newFile.id;
+}
+}
+
+async function loadData(){
+let res=await fetch(
+`https://www.googleapis.com/drive/v3/files/${fileId}?alt=media`,
+{headers:{Authorization:"Bearer "+accessToken}}
+);
+customers=await res.json();
+renderTable();
+}
+
+async function saveData(){
+await fetch(
+`https://www.googleapis.com/upload/drive/v3/files/${fileId}?uploadType=media`,
+{
+method:"PATCH",
+headers:{
+Authorization:"Bearer "+accessToken,
+"Content-Type":"application/json"
+},
+body:JSON.stringify(customers)
+});
+}
+
+function addCustomer(){
+let service=document.getElementById("service").value;
+if(service==="custom"){
+service=document.getElementById("customService").value;
+}
+let customer={
+name:name.value,
+service:service,
+profile:profile.value,
+pin:pin.value,
+email:email.value,
+expiry:expiry.value,
+price:price.value
+};
+customers.push(customer);
+saveData();
+renderTable();
+clearForm();
+}
+
+function renderTable(){
+let search=document.getElementById("search").value.toLowerCase();
+let body="";
+customers
+.filter(c=>c.name.toLowerCase().includes(search))
+.forEach((c,i)=>{
+body+=`
+<tr>
+<td>${c.name}</td>
+<td>${c.service}</td>
+<td>${c.profile}</td>
+<td>${c.pin}</td>
+<td>${c.email}</td>
+<td>${c.expiry}</td>
+<td>${c.price}</td>
+<td><button onclick="deleteCustomer(${i})">Delete</button></td>
+</tr>`;
+});
+document.getElementById("tableBody").innerHTML=body;
+}
+
+function deleteCustomer(i){
+customers.splice(i,1);
+saveData();
+renderTable();
+}
+
+function clearForm(){
+document.querySelectorAll("input").forEach(i=>i.value="");
+}
+
+</script>
+
+</body>
+</html>
